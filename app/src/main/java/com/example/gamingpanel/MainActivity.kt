@@ -1,7 +1,9 @@
 package com.example.gamingpanel
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -49,6 +51,13 @@ val RedAccent = Color(0xFFE51923)
 val CyanAccent = Color(0xFF00B4D8)
 val GoldAccent = Color(0xFFD4A017)
 val GreenAccent = Color(0xFF0E5A2A)
+
+fun hasNotificationPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    } else true
+}
 
 @Composable
 fun GamingPanelApp() {
@@ -391,6 +400,20 @@ fun OverlayFeatureTab() {
 @Composable
 fun DeveloperScreen(status: SystemSetupStatus, onRefresh: () -> Unit) {
     val context = LocalContext.current
+    var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    val usbMonitorRunning by UsbMonitorState.isRunning.collectAsState()
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifGranted = granted
+        if (granted) {
+            ContextCompat.startForegroundService(context, Intent(context, UsbDebugMonitorService::class.java))
+            Toast.makeText(context, "Notifikasi Monitor USB Debugging aktif", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Izin notifikasi ditolak! Aktifkan di Pengaturan Aplikasi.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     PanelCard(RedAccent) {
         val statusText = when {
@@ -432,6 +455,30 @@ fun DeveloperScreen(status: SystemSetupStatus, onRefresh: () -> Unit) {
         Text("• USB Debugging : ${if (status.isUsbDebuggingEnabled) "AKTIF ●" else "MATI ○"}", color = Color.White, fontSize = 12.sp)
         Text("• Wireless Debug : ${if (status.isWirelessDebuggingEnabled) "AKTIF ●" else "MATI ○"}", color = Color.White, fontSize = 12.sp)
         Text("• Shizuku Service : ${if (status.isShizukuRunning) "AKTIF ●" else "MATI ○"}", color = Color.White, fontSize = 12.sp)
+        Text("• Izin Notifikasi : ${if (notifGranted) "DIIZINKAN ●" else "BELUM ○"}", color = GoldAccent, fontSize = 12.sp)
+
+        OverlaySwitchRow("Notifikasi Monitor USB Debugging (Real-time)", usbMonitorRunning) { enable ->
+            if (enable) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission(context)) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    ContextCompat.startForegroundService(context, Intent(context, UsbDebugMonitorService::class.java))
+                }
+            } else {
+                context.stopService(Intent(context, UsbDebugMonitorService::class.java))
+            }
+        }
+
+        if (!notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OutlinedButton(
+                onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, RedAccent),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("MINTA IZIN NOTIFIKASI ANDROID", color = Color.White, fontSize = 12.sp)
+            }
+        }
 
         OutlinedButton(
             onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
@@ -443,7 +490,17 @@ fun DeveloperScreen(status: SystemSetupStatus, onRefresh: () -> Unit) {
         }
 
         OutlinedButton(
-            onClick = onRefresh,
+            onClick = {
+                onRefresh()
+                notifGranted = hasNotificationPermission(context)
+                if (usbMonitorRunning) {
+                    context.startService(
+                        Intent(context, UsbDebugMonitorService::class.java).apply {
+                            action = UsbDebugMonitorService.ACTION_REFRESH
+                        }
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
             border = BorderStroke(1.dp, CyanAccent),
             shape = RoundedCornerShape(8.dp)

@@ -12,8 +12,8 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
-        <package android:name="com.dts.freefireth" />
-        <package android:name="com.dts.freefiremax" />
+        <package android.name="com.dts.freefireth" />
+        <package android.name="com.dts.freefiremax" />
     </queries>
 
     <application
@@ -46,6 +46,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Gaming crosshair and performance overlay" />
+        </service>
+
+        <service
+            android:name=".UsbDebugMonitorService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitor USB Debugging and Shizuku status notifications" />
         </service>
     </application>
 </manifest>
